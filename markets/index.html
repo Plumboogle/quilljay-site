@@ -4,28 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>QUILLJAY Markets</title>
-<meta name="description" content="QUILLJAY Markets: market read, key levels, fear, sectors, deep factors, smart money, calendar and headlines.">
+<meta name="description" content="QUILLJAY Markets: today's market read in one line, the facts behind it, and the receipts.">
+<link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=JetBrains+Mono:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261218b">
+<link rel="stylesheet" href="style.css?v=20261219a">
 </head>
 <body>
 <main>
-  <nav class="top"><a href="/"><b>QUILLJAY</b></a><span>Markets / <a class="tl" href="strategies/">Strategies</a></span></nav>
+  <nav class="top"><a class="brand" href="/">QUILLJAY</a><span class="tabs2"><b aria-current="page">Markets</b><a href="strategies/">Strategies</a></span></nav>
   <header class="hero">
-    <div class="label">Market read</div>
-    <p class="read" id="read">Loading...</p>
-    <div class="asof mute" id="asof"></div>
+    <div class="label">Market read <span id="asof"></span></div>
+    <h1 class="verdict" id="verdict">Loading...</h1>
+    <p class="sub" id="sub"></p>
+    <div class="cards" id="cards"></div>
   </header>
-  <nav class="jump" id="jump" aria-label="Sections"></nav>
-  <div id="sections"></div>
+  <section class="changed" id="changed" hidden></section>
+  <nav class="jump" id="jump" aria-label="Chapters"></nav>
+  <div id="chapters"></div>
+  <section class="bridge" id="bridge"></section>
   <p class="err" id="err" hidden>Market data could not be loaded. Try again in a few minutes.</p>
   <footer>
-    <p>Information only, not advice. See also the <a href="strategies/">strategy board</a>. Data: Yahoo Finance, FRED/ALFRED, SEC, FINRA, CFTC, OCC, news RSS.</p>
+    <p>Information only, not advice. Data: Yahoo Finance, FRED/ALFRED, SEC, FINRA, CFTC, OCC, news RSS.</p>
     <p class="mute">Prices are daily bars and may lag 15 minutes or more. Updated a few times each weekday. Headlines link to their publishers.</p>
   </footer>
 </main>
-<script src="app.js?v=20261218a"></script>
+<script type="module" src="app.js?v=20261219a"></script>
 </body>
 </html>
