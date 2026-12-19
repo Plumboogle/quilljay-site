@@ -23,6 +23,15 @@ time of the update, and `status` to `"open"` once the account is funded. Value i
 as of the last update, not live. Never show live option quotes or account details here. Bump `?v=` in `fund/index.html` and
 `fund/app.js` together when the code changes (a test checks they match). `npm test` runs `tools/test_fund.mjs`.
 
+## Markets page (`/markets/`)
+
+Static page (`markets/index.html`, `app.js`, `style.css`) that renders `markets/data.json`: market read, SPY levels,
+VIX term, sector heat, mega caps, leveraged ETFs, cross-asset, deep factors, smart money, calendar, headlines. A plain
+script on the owner's PC writes `data.json` from public sources and commits that one file a few times each weekday;
+it never touches anything else. All text is set with `textContent` (headlines come from outside feeds). Bump `?v=` in
+`markets/index.html` when `app.js` or `style.css` change. Keep it information only: no account details, no positions,
+no live option quotes (see "Live quotes" below).
+
 ## Rules the owner set (keep them)
 
 - **The chart must not change when LONG/SHORT is clicked**: same line, same scale, no layout shift. Buying only adds an
