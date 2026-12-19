@@ -9,12 +9,20 @@
 .tag.base { border-color: var(--grid); }
 details.card > summary { padding: 2px 0; }
 .card .ct { font-weight: 800; }
+.card .cm { display: block; font-weight: 400; font-size: 12px; letter-spacing: 0; color: var(--muted); margin-top: 2px; }
+.card .cm .tag { margin-left: 0; margin-right: 2px; }
+.card .cm .up, .card .cm .down { font-weight: 600; }
 .card .rec { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); margin: 4px 0 6px; }
 .card .rec b { color: var(--text); font-weight: 600; }
 ol.picks { margin: 4px 0 8px; padding-left: 22px; }
-ol.picks li { padding: 5px 0; border-top: 1px dashed var(--line); }
+ol.picks li { padding: 3px 0; border-top: 1px dashed var(--line); }
 ol.picks li:first-child { border-top: 0; }
-ol.picks .why { display: block; color: var(--muted); font-size: 12px; }
+ol.picks details.pick { border-top: 0; padding: 0; }
+ol.picks details.pick > summary { font-weight: 400; letter-spacing: 0; list-style: none; }
+ol.picks details.pick > summary::-webkit-details-marker { display: none; }
+ol.picks details.pick > summary .vs::after { content: "  reason +"; color: var(--up); }
+ol.picks details.pick[open] > summary .vs::after { content: "  reason -"; }
+ol.picks .why { color: var(--muted); font-size: 12px; margin: 2px 0 4px; }
 .vn { font-weight: 800; }
 .vs { display: block; color: var(--muted); font-size: 11px; }
 table.lb td:first-child { min-width: 150px; }
@@ -39,3 +47,47 @@ dl.gl dd { margin: 0; color: var(--muted); }
   dl.gl dd { margin-bottom: 6px; }
 }
 .fdesc { font-size: 13px; margin: 6px 0 4px; }
+
+/* Section title tags, "more" folds, tabs, show-all buttons */
+h2 .tag { letter-spacing: .08em; }
+details.more { border-top: 0; padding: 2px 0 6px; }
+details.more > summary { font-weight: 600; font-size: 12px; color: var(--up); letter-spacing: 0; }
+details.more[open] > summary { margin-bottom: 4px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 6px; }
+button.tab, button.showall {
+  font: inherit; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  background: none; border: 1px solid var(--line); padding: 6px 10px; cursor: pointer; border-radius: 0;
+}
+button.tab[aria-selected="true"], button.tab[aria-pressed="true"] { color: var(--bg); background: var(--up); border-color: var(--up); font-weight: 800; }
+button.tab:hover, button.showall:hover { border-color: var(--grid); color: var(--text); }
+button.tab[aria-selected="true"]:hover, button.tab[aria-pressed="true"]:hover { color: var(--bg); }
+button.tab:focus-visible, button.showall:focus-visible, input.fsearch:focus-visible { outline: 2px solid var(--up); outline-offset: 2px; }
+button.showall { margin: 6px 0 2px; text-transform: none; letter-spacing: 0; color: var(--up); }
+input.fsearch {
+  width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  padding: 7px 10px; border-radius: 0; margin: 2px 0 4px;
+}
+#families .note { margin-bottom: 2px; }
+.flist details.fam { padding: 6px 0; }
+.flist details.fam > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: baseline; }
+.flist details.fam > summary::-webkit-details-marker { display: none; }
+.flist details.fam > summary { list-style: none; }
+.flist .fk::before { content: "+ "; color: var(--muted); }
+.flist details.fam[open] .fk::before { content: "- "; }
+.flist .fb { grid-column: 2; grid-row: 1; color: var(--amber); font-size: 11px; font-weight: 600; }
+.flist .fm { color: var(--muted); font-size: 11.5px; font-weight: 400; letter-spacing: 0; text-align: right; }
+.flist details.fam[open] > summary { margin-bottom: 4px; }
+@media (max-width: 560px) {
+  .flist details.fam > summary { grid-template-columns: minmax(0, 1fr); }
+  .flist .fb { grid-column: 1; grid-row: auto; }
+  .flist .fm { text-align: left; padding-left: 2ch; }
+  .flist .fb { padding-left: 2ch; }
+}
+@media (max-width: 560px) {
+  button.tab { padding: 5px 8px; font-size: 11px; }
+  table.pk th, table.lb th { white-space: normal; vertical-align: bottom; }
+  table.lb .vs, table.pk .vs { font-size: 10.5px; }
+  table.lb td:not(:first-child), table.pk td:not(:first-child) { font-size: 12px; }
+}
+.card .rec { margin: 2px 0 2px; }
+@media (min-width: 760px) { input.fsearch { font-size: 14px; max-width: 520px; } }
