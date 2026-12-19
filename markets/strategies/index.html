@@ -4,32 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>QUILLJAY Strategies</title>
-<meta name="description" content="QUILLJAY strategy board: 72 strategy families and over 40,000 versions scored in dollars on real prices, honest test results, and experimental paper picks.">
+<meta name="description" content="QUILLJAY strategy board: which trading ideas have worked in market conditions like today's, with the receipts.">
+<link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=JetBrains+Mono:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../style.css?v=20261218b">
-<link rel="stylesheet" href="strategies.css?v=20261218c">
+<link rel="stylesheet" href="../style.css?v=20261219a">
+<link rel="stylesheet" href="strategies.css?v=20261219a">
 </head>
 <body>
 <main>
-  <nav class="top"><a href="/"><b>QUILLJAY</b></a><span><a class="tl" href="../">Markets</a> / Strategies</span></nav>
+  <nav class="top"><a class="brand" href="/">QUILLJAY</a><span class="tabs2"><a href="../">Markets</a><b aria-current="page">Strategies</b></span></nav>
   <header class="hero">
-    <div class="label">Strategy board</div>
-    <p class="read" id="read">Loading...</p>
-    <div class="asof mute" id="asof"></div>
+    <div class="label">Strategy board <span id="asof"></span></div>
+    <h1 class="verdict" id="verdict">Loading...</h1>
+    <p class="sub" id="sub"></p>
+    <div class="chips conds" id="conds"></div>
   </header>
-  <p class="warn">Research only, not advice. Every number here is a simulation on past prices ("paper"): no orders,
-    no real account. The picks are an experiment that has not yet beaten random picks on data it had not seen.</p>
-  <nav class="jump" id="jump" aria-label="Sections"></nav>
   <div id="sections"></div>
   <p class="err" id="err" hidden>Strategy data could not be loaded. Try again in a few minutes.</p>
   <footer>
-    <p>Information only, not advice. Past results, simulated, after estimated costs. Options: real 1-minute option trades
-      and quotes. Daily books: Yahoo Finance, Alpaca, Coinbase, Cboe, SEC, FINRA.</p>
-    <p class="mute">Rebuilt after each trading day. Totals use each book's full history; "2026" is this calendar year.</p>
+    <p>Research only, not advice. Every number is a simulation on past prices ("paper"), after estimated costs: no orders, no real account.</p>
+    <p class="mute">Options: real 1-minute option trades and quotes. Daily books: Yahoo Finance, Alpaca, Coinbase, Cboe, SEC, FINRA. Rebuilt after each trading day.</p>
   </footer>
 </main>
-<script src="app.js?v=20261218c"></script>
+<script type="module" src="app.js?v=20261219a"></script>
 </body>
 </html>

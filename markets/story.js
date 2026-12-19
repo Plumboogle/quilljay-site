@@ -20,7 +20,7 @@ export function vixBucket(v) { return !isNum(v) ? null : v <= 16 ? "<16" : v <= 
 // how long ago, in plain words, from a number of sessions
 export function span(n) {
   if (n <= 7) return `${n} sessions`;
-  if (n < 30) return `${Math.round(n / 5)} weeks`;
+  if (n < 18) return `${Math.round(n / 5)} weeks`;
   if (n < 32) return "a month";
   if (n < 250) return `${Math.round(n / 21)} months`;
   return "a year";

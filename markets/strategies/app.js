@@ -1,324 +1,212 @@
-// QUILLJAY Strategies: renders markets/board.json (the strategy board). All text goes in with textContent (never
-// innerHTML). Paper results only: nothing here is a real account or an order.
-"use strict";
+// QUILLJAY Strategies: "what fits today". Renders markets/board.json: today's conditions, the versions that did best on
+// past days like today and lately (per style), families heating up / cooling off, the full menu (folded) and the track
+// record of the picking experiments. All text goes in with textContent (never innerHTML). Paper results only.
+import { el, add, isNum, table, chart, spark, openSheet, fold, note, chip, local, weekday, day } from "../ui.js?v=20261219a";
+import { money, plainVersion, symLabel, likeLabel, why, VIX_WORD, moodName, pickerName, isBase, isLater, testSummary } from "./words.js?v=20261219a";
 
 const $ = (id) => document.getElementById(id);
-function el(tag, cls, text) {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text !== undefined && text !== null) n.textContent = String(text);
-  return n;
-}
-function add(parent, ...kids) {
-  for (const k of kids) if (k !== null && k !== undefined && k !== false) parent.append(k);
-  return parent;
-}
-const isNum = (x) => typeof x === "number" && Number.isFinite(x);
-const int = (v) => Math.round(Math.abs(v)).toLocaleString("en-US");
-const usdS = (v) => (isNum(v) ? (v > 0 ? "+" : v < 0 ? "-" : "") + "$" + int(v) : "-");
-function usd(v) { // coloured signed dollars
-  if (!isNum(v)) return el("span", "mute", "-");
-  return el("span", v > 0 ? "up" : v < 0 ? "down" : "", usdS(v));
-}
-const plain = (v) => (isNum(v) ? "$" + int(v) : "-");
-const note = (text) => el("p", "note", text);
-function table(cols, rows, cls) {
-  const wrap = el("div", "scroll");
-  const t = wrap.appendChild(el("table", cls));
-  const tr = t.appendChild(el("thead")).appendChild(el("tr"));
-  for (const c of cols) tr.append(el("th", null, c));
-  const tb = t.appendChild(el("tbody"));
-  for (const r of rows) {
-    const row = tb.appendChild(el("tr"));
-    for (const c of r) {
-      const td = row.appendChild(el("td"));
-      if (c instanceof Node) td.append(c); else td.textContent = c === null || c === undefined ? "" : String(c);
-    }
-  }
-  return wrap;
-}
-const etDay = (iso) => {
-  const d = new Date(String(iso) + "T12:00:00Z");
-  return isNaN(d) ? String(iso || "") : d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-};
+const usd = (v, nd = 0) => el("span", isNum(v) ? (v > 0 ? "up" : v < 0 ? "down" : "") : "mute", money(v, nd));
 const fam = (k) => String(k || "").replace(/_/g, " ");
+const UNIT_SHORT = { opt: "per contract", daily: "per $1,000" };
+const unitOf = (style) => (style === "opt" ? "opt" : "daily");
 
-// A version id "SYM|family|signal|filter|strike|exit" (options) or "SYM|family|signal|exit" -> name + details
-function versionCell(sym, family, parts) {
-  const f = document.createDocumentFragment();
-  add(f, el("span", "vn", `${sym} ${fam(family)}`), el("span", "vs", parts.filter(Boolean).join(" / ")));
+// ---------------------------------------------------------------- pieces
+function famName(d, key) {
+  const f = (d.fam || {})[key];
+  return f && f.name ? f.name : fam(key);
+}
+function stat(label, value, cls) {
+  const s = el("div", "st");
+  add(s, el("span", "stl", label), value instanceof Node ? value : el("span", "stv " + (cls || ""), value));
+  return s;
+}
+function section(id, kicker, title, ...kids) {
+  const s = el("section", "blk");
+  s.id = id;
+  add(s, el("h2", "kick", kicker), title ? el("p", "blead", title) : null, ...kids);
+  return s;
+}
+
+// ---------------------------------------------------------------- receipts for one version
+function versionReceipts(d, c) {
+  const cond = d.fit.conditions || {}, f = document.createDocumentFragment(), u = UNIT_SHORT[unitOf(c.style)];
+  const m = c.match || {};
+  const desc = ((d.fam || {})[c.family] || {}).desc;
+  add(f, el("p", "vid", c.id), desc ? el("p", "fdesc", desc) : null);
+  f.append(el("h3", null, "On " + likeLabel(m, cond)));
+  f.append(note(`Running total on the ${m.days} past sessions like this since ${day(m.since, true)} (solid), next to the same trades with a coin-flip direction or random timing (dotted).`));
+  f.append(chart([{ v: c.spark_match, cls: "up", label: "this version" }, { v: c.spark_match_coin, cls: "coin", label: "coin flip" }],
+    { h: 110, hover: true, zero: true, fmt: (v) => money(v), title: "running total on days like today" }));
+  f.append(table(["", "Days", "$/day", "Coin flip"], [["Days like today", m.days, usd(m.pl, 2), usd(m.coin, 2)]], "kv"));
+  // by mood
+  f.append(el("h3", null, "By market mood ($/day " + u + ")"));
+  const rows = (c.cells || []).filter((x) => x.days > 0).map((x) => {
+    const today = x.spy200 === cond.spy200 && x.vix === cond.vix;
+    return { cls: today ? "now" : "", cells: [moodName(x.spy200, x.vix) + (today ? "  (today)" : ""), x.days, usd(x.pl, 2), usd(x.coin, 2)] };
+  });
+  f.append(table(["Mood before the open", "Days", "This", "Coin"], rows, "mood"));
+  if (c.style === "opt" && (c.daytypes || []).length) {
+    f.append(el("h3", null, "By day type"));
+    f.append(note("Trend day = the close ends far from the open relative to the day's range; chop = it ends near where it started. Known only after the close: it describes what the idea needs, not something to trade on."));
+    f.append(table(["Day type", "Days", "This", "Coin"], c.daytypes.map((x) => [x.day, x.days, usd(x.pl, 2), usd(x.coin, 2)]), "mood"));
+  }
+  f.append(el("h3", null, "Recent form"));
+  f.append(chart([{ v: c.spark_recent, cls: "main", label: "this version" }, { v: c.spark_recent_coin, cls: "coin", label: "coin flip" }],
+    { h: 100, hover: true, zero: true, fmt: (v) => money(v), title: "running total, recent sessions" }));
+  f.append(note(`Since ${day(c.recent_from, true)}, through ${day(c.last_day, true)}.`));
+  f.append(table(["", "This", "Coin flip"], [["Last 20 sessions", usd(c.l20), usd(c.coin_l20)], ["Last 60 sessions", usd(c.l60), usd(c.coin_l60)]], "kv"));
+  const t = c.totals;
+  if (t) {
+    f.append(el("h3", null, "Whole history"));
+    f.append(table(["", ""], [
+      [`Total since ${day(t.since, true)}`, usd(t.all)], ["Coin flip, same period", usd(t.coin_all)], ["2026 so far", usd(t.y2026)],
+      ["Worst drop from a peak", isNum(t.worst_dd) ? "$" + Math.round(t.worst_dd).toLocaleString("en-US") : "-"],
+      ["Trades", isNum(t.trades) ? t.trades.toLocaleString("en-US") + (isNum(t.per_year) ? ` (about ${Math.round(t.per_year)} a year)` : "") : "-"],
+    ], "kv"));
+  }
+  if (c.outlook) {
+    f.append(el("h3", null, "Outlook (unproven)"));
+    f.append(note(`Next 5 sessions: ${money(c.outlook.o5)} expected, rough 80% range ${money(c.outlook.lo5)} to ${money(c.outlook.hi5)}. ` +
+      "A blend of recent form and days-like-tomorrow, shrunk toward its family and zero. Its skill is not proven yet: it is checked against real results from Dec 22."));
+  }
+  f.append(el("p", "src", `${u}, after estimated costs, on real prices. Picked as one of ${d.fit.styles.find((s) => s.key === c.style)?.n_fit?.toLocaleString("en-US") || "many"} versions that fit; ` +
+    "with this many tries some fits are luck. Paper results, not advice."));
   return f;
 }
-function idCell(id) {
-  const p = String(id || "").split("|");
-  return versionCell(p[0], p[1], p.slice(2));
+
+function fitCard(d, c, st) {
+  const pv = plainVersion(c.id), u = UNIT_SHORT[unitOf(c.style)];
+  const b = el("button", "fc");
+  b.type = "button";
+  const name = famName(d, c.family);
+  b.setAttribute("aria-label", `${name}, ${pv.sym}. Open receipts.`);
+  const head = el("div", "fch");
+  add(head, el("span", "fsym", symLabel(pv.sym)), el("span", "fname", name));
+  add(b, head, el("span", "fbits", pv.bits.join(" / ")), el("span", "fwhy", why(c, d.fit.conditions)));
+  const sp = spark(c.spark_recent, { ref: c.spark_recent_coin, h: 36, zero: true, noDot: true, title: "running total, recent sessions" });
+  sp.classList.add("fsp");
+  b.append(sp);
+  const stats = el("div", "fst");
+  const m = c.match || {};
+  add(stats, stat("Like today", money(m.pl, 2) + "/day", m.pl > 0 ? "up" : "down"), stat("Last 60 days", money(c.l60), c.l60 > 0 ? "up" : "down"),
+    c.outlook && isNum(c.outlook.o5) ? stat("Outlook 5d*", money(c.outlook.o5), "") : stat("Trades a year", c.totals && isNum(c.totals.per_year) ? String(Math.round(c.totals.per_year)) : "-"));
+  add(b, stats, el("span", "unit", u), el("span", "hr", "receipts"));
+  b.addEventListener("click", () => openSheet(name + " (" + pv.sym + ")", () => versionReceipts(d, c), why(c, d.fit.conditions)));
+  return b;
 }
 
-// ---- picker names ----
-const SCORE = {
-  hot5: "hot last 5 days", hot20: "hot last 20 days", hot60: "hot last 60 days", mom: "P&L momentum",
-  regime: "days like tomorrow", rmc60: "beat coin flip, 60 days", rmc120: "beat coin flip, 120 days", combo: "blend",
-  ml: "model", random: "random", coldskip_random: "random minus coldest 10%", all: "all strategies",
-  coldskip_all: "all minus coldest 10%",
+// ---------------------------------------------------------------- sections
+const STYLE_WHY = {
+  opt: "Same-day options follow the chart more than the news. Matched on the side of the 200-day line (options data starts in Jan 2024).",
+  swing: "Swing trades in ETFs ride the market's mood and the news.",
+  stocks: "Single stocks and baskets: earnings, filings and company news.",
+  xasset: "Other markets leading stocks, and daily chart ideas on 61 ETFs.",
+  crypto: "Coins, matched on the stock market's mood the same days.",
 };
-const DIV = { none: "top", cap1: "1 per family, top", corr: "diverse, top" };
-const POOL = { opt: "Options", daily: "Daily" };
-const isBase = (p) => /random|all/.test(p.score || "");
-function pickerName(p) {
-  const pool = p.pool || String(p.name || p.picker).split(":")[0];
-  const [, score, div, n] = String(p.name || p.picker).split(":");
-  const base = /random|all/.test(score);
-  const what = base ? `${SCORE[score] || score}, ${String(n).slice(1)} ${score.includes("all") ? "contracts" : "picks"}`
-    : `${SCORE[score] || score}, ${DIV[div] || div} ${String(n).slice(1)}`;
-  return `${POOL[pool] || pool}: ${what}`;
-}
-
-// ---- small UI pieces (all built with createElement / textContent) ----
-function tag(cls, text) { return el("span", "tag " + cls, text); }
-function fold(label, ...kids) { // a closed "more" fold
-  const d = el("details", "more");
-  return add(d, el("summary", null, label), ...kids);
-}
-// Tabs: one body at a time, each built the first time it is shown.
-function tabs(name, items, start = 0) {
-  const wrap = el("div", "tabset");
-  const bar = wrap.appendChild(el("div", "tabs"));
+function fits(d) {
+  const F = d.fit;
+  const styles = (F.styles || []).filter((s) => (s.top || []).length);
+  if (!styles.length) return null;
+  const wrap = el("div", "fitset");
+  const bar = wrap.appendChild(el("div", "stabs"));
   bar.setAttribute("role", "tablist");
-  bar.setAttribute("aria-label", name);
-  const body = wrap.appendChild(el("div", "tabbody"));
-  body.setAttribute("role", "tabpanel");
+  bar.setAttribute("aria-label", "Styles");
+  const body = wrap.appendChild(el("div", "stbody"));
   const built = new Map();
-  const btns = items.map((it, i) => {
-    const b = el("button", "tab", it.label);
-    b.type = "button";
-    b.setAttribute("role", "tab");
-    b.addEventListener("click", () => show(i));
-    return b;
+  const btns = styles.map((s, i) => {
+    const btn = el("button", "stab");
+    btn.type = "button";
+    btn.setAttribute("role", "tab");
+    add(btn, el("b", null, s.title), el("span", null, s.n_fit.toLocaleString("en-US") + " fit"));
+    btn.addEventListener("click", () => show(i));
+    return btn;
   });
+  bar.append(...btns);
   function show(i) {
     btns.forEach((b, j) => b.setAttribute("aria-selected", String(i === j)));
-    if (!built.has(i)) built.set(i, items[i].build());
-    body.replaceChildren(built.get(i));
+    if (!built.has(i)) {
+      const s = styles[i], f = document.createDocumentFragment();
+      const grid = el("div", "fgrid");
+      for (const c of s.top) grid.append(fitCard(d, c, s));
+      add(f, el("p", "swhy", STYLE_WHY[s.key] || `Driven by ${s.drive}.`), grid,
+        el("p", "note", `The best version of each family, out of ${s.n_fit.toLocaleString("en-US")} of ${s.n_versions.toLocaleString("en-US")} versions that ` +
+          "made money and beat their coin flip on days like today and made money in the last 60 days. With this many tries some fits are luck: tap a card for its receipts." +
+          (s.top.some((c) => c.outlook) ? " *Outlook is unproven." : "")));
+      built.set(i, f.childNodes.length ? Array.from(f.childNodes) : []);
+    }
+    body.replaceChildren(...built.get(i));
   }
-  bar.append(...btns);
-  show(start);
-  return wrap;
-}
-// Show the first n table rows, with a button for the rest.
-function clipRows(wrap, n, what) {
-  const rows = wrap.querySelectorAll("tbody tr");
-  if (rows.length <= n) return wrap;
-  const f = document.createDocumentFragment();
-  rows.forEach((r, i) => { if (i >= n) r.hidden = true; });
-  const b = el("button", "showall", `Show all ${rows.length} ${what}`);
-  b.type = "button";
-  b.addEventListener("click", () => {
-    const open = b.dataset.open !== "1";
-    rows.forEach((r, i) => { if (i >= n) r.hidden = !open; });
-    b.dataset.open = open ? "1" : "0";
-    b.textContent = open ? `Show top ${n} only` : `Show all ${rows.length} ${what}`;
-  });
-  add(f, wrap, b);
-  return f;
-}
-// One <details> of a group open at a time (the name attribute does this natively; this covers older browsers).
-function exclusive(group) {
-  group.forEach((d) => d.addEventListener("toggle", () => {
-    if (d.open) group.forEach((o) => { if (o !== d && o.open) o.open = false; });
-  }));
-}
-function titleWith(title, ...tags) {
-  const h = el("h2", null, title);
-  for (const t of tags) h.append(" ", t);
-  return h;
-}
-function section(id, title, h2, ...kids) {
-  const s = el("section", "panel");
-  s.id = id;
-  s.dataset.title = title;
-  return add(s, h2, ...kids);
+  show(0);
+  return section("fits", "Working in conditions like today", null, wrap);
 }
 
-// ---- sections ----
-function honest(d) {
-  const rows = (d.pickers && d.pickers.rows) || [];
-  const real = (pool) => rows.filter((p) => p.pool === pool && !isBase(p));
-  const beat = (rs) => rs.filter((p) => isNum(p.lockbox_total) && isNum(p.lockbox_random) && p.lockbox_total > p.lockbox_random).length;
-  const made = (rs) => rs.filter((p) => isNum(p.lockbox_total) && p.lockbox_total > 0).length;
-  const o = real("opt"), y = real("daily");
-  const frozen = rows.filter((p) => p.featured);
-  const lost = frozen.filter((p) => isNum(p.lockbox_total) && p.lockbox_total < 0).length;
-  const worse = frozen.filter((p) => isNum(p.lockbox_total) && isNum(p.lockbox_random) && p.lockbox_total < p.lockbox_random).length;
-  const list = (...items) => {
-    const ul = el("ul", "verdict");
-    for (const k of items) ul.append(add(el("li"), ...k));
+function heat(d) {
+  const F = d.fit;
+  const list = (rows, cls) => {
+    const ul = el("ul", "heat2 " + cls);
+    for (const r of rows) {
+      const li = ul.appendChild(el("li"));
+      const sym = r.book && r.book.startsWith("opt_") ? r.book.slice(4) : "";
+      const nm = el("div", "hn");
+      add(nm, el("b", null, famName(d, r.family)), el("span", "mute", [sym, ({ opt: "0DTE", swing: "swing", stocks: "stocks", xasset: "cross-asset", crypto: "crypto" })[r.style] || r.style].filter(Boolean).join(" ")));
+      const v = el("div", "hv2");
+      add(v, usd(r.l20_med), el("span", "mute", ` in 20 days vs ${money(r.usual20_med)} usual`));
+      add(li, nm, spark(r.spark, { h: 24, noDot: true, zero: true, cls: cls === "hot" ? "up" : "down", title: "family average, last 60 sessions" }), v);
+    }
     return ul;
   };
-  const main = list(
-    [el("b", null, "Picking has not worked yet. "),
-      `${frozen.length} pickers were frozen on ${String(d.pickers.frozen_at || "").slice(0, 10)} using 2011-2025 data, then run once ` +
-      `on 2026, blind: ${lost} of ${frozen.length} lost money and ${worse} of ${frozen.length} did worse than random picks.`],
-    [el("b", null, "Leaderboards and families are in-sample: "),
-      "the best of thousands of versions, chosen after the fact. Some look great by luck alone. A menu of ideas, not proof."],
-    [el("b", null, "\"Not blind\" pickers "), "were chosen after seeing 2026, so their 2026 numbers flatter them. " +
-      "The real test runs forward on paper from Mon 2026-12-21, on days nobody has seen yet."]);
-  const more = [list(
-    [`Options: ${beat(o)} of ${o.length} pickers beat random picks in 2026, and ${made(o)} of ${o.length} made money. ` +
-      "The average option strategy loses money after costs, and picking did not escape that."],
-    [`Daily books (ETFs, stocks, crypto): ${beat(y)} of ${y.length} pickers beat random in 2026, but almost every gain ` +
-      "disappears without its 5 best days, and much of it came from holding leveraged ETFs and crypto in a rising year."])];
-  const ic = (d.pickers && d.pickers.model_ic) || {};
-  const icTxt = Object.entries(ic).filter(([, v]) => v && isNum(v.dev)).map(([k, v]) =>
-    `${POOL[k] || k} ${v.dev.toFixed(3)} on development data, ${isNum(v.lockbox) ? v.lockbox.toFixed(3) : "-"} in 2026`).join("; ");
-  if (icTxt) more.push(note(`How well the model sorts strategies by next-day dollars (rank correlation; 0 = no skill, 1 = perfect): ${icTxt}.`));
-  return section("honest", "Read this first", titleWith("Read this first"), main, fold("More: options vs daily books, model skill", ...more));
+  if (!(F.heating || []).length && !(F.cooling || []).length) return null;
+  const g = el("div", "hgrid");
+  add(g, add(el("div"), el("h3", "hh up", "Heating up"), list((F.heating || []).slice(0, 6), "hot")),
+    add(el("div"), el("h3", "hh down", "Cooling off"), list((F.cooling || []).slice(0, 6), "cold")));
+  return section("heat", "Heating up / cooling off", "Families whose typical version did much better (or worse) in the last 20 sessions than it usually does.", g,
+    note("Median version of each family, vs its coin flip, in units of its own noise. Line = the family's average version over the last 60 sessions."));
 }
 
-function slate(d) {
-  const s = d.slate || {};
-  const np = s.next_preopen || {};
-  const kids = [
-    el("p", "big", `For ${etDay(s.session)}: experimental paper picks, not advice`),
-    note("Blind = frozen before the 2026 test; not blind = chosen after seeing 2026. Tap a picker, then a pick for its reason."),
-    fold("Setup and tomorrow's market", note(`What a few frozen pickers chose for the next session from data through ${(s.data_through || {}).daily || "-"}. ` +
-      `Tomorrow before the open: SPY ${np.spy200 || "-"} its 200-day line, VIX ${np.vix || "-"}` +
-      (isNum(np.vix_prev) ? ` (last close ${np.vix_prev.toFixed(2)})` : "") + (np.event_name ? `, ${np.event_name} day` : "") +
-      ". Options picks are 1 contract each; daily picks split $1,000 evenly and are held 5 sessions.")),
-  ];
-  const cards = [];
-  let opened = false;
-  for (const f of s.featured || []) {
-    const c = el("details", "card");
-    c.setAttribute("name", "slate");
-    if (f.blind && !opened) { c.open = true; opened = true; } // first blind picker
-    const t = el("summary");
-    const meta = el("span", "cm");
-    add(meta, tag(f.blind ? "blind" : "notblind", f.blind ? "blind" : "not blind"), " 2026 ", usd(f.lockbox_total),
-      " vs random ", usd(f.lockbox_random), el("span", "mute", `, ${(f.picks || []).length} picks`));
-    add(t, el("span", "ct", pickerName(f)), meta);
-    c.append(t);
-    const rec = el("div", "rec");
-    const unit = f.pool === "opt" ? "" : " per $1,000";
-    add(rec, add(el("span"), "development ", el("b", null, usdS(f.dev_per_year) + "/yr" + unit)),
-      isNum(f.forward_total) ? add(el("span"), "forward ", el("b", null, usdS(f.forward_total))) : null);
-    c.append(rec);
-    if (f.what) c.append(fold("How it picks", note(f.what)));
-    const ol = el("ol", "picks");
-    for (const p of f.picks || []) {
-      const li = ol.appendChild(el("li"));
-      if (p.why) {
-        const pd = li.appendChild(el("details", "pick"));
-        pd.append(add(el("summary"), idCell(p.id)), el("p", "why", p.why));
-      } else li.append(idCell(p.id));
-    }
-    c.append(ol);
-    cards.push(c);
-  }
-  exclusive(cards);
-  return section("picks", "Tomorrow's picks", titleWith("Tomorrow's picks", tag("notblind", "paper, not advice")), ...kids, ...cards);
-}
-
-function pickers(d) {
-  const rows = (d.pickers && d.pickers.rows) || [];
-  const items = [];
-  for (const pool of ["opt", "daily"]) {
-    const rs = rows.filter((p) => p.pool === pool).sort((a, b) => (b.dev_per_year ?? -1e12) - (a.dev_per_year ?? -1e12));
-    if (!rs.length) continue;
-    items.push({
-      label: `${POOL[pool]} (${rs.length})`,
-      build: () => {
-        const body = rs.map((p) => {
-          const n = document.createDocumentFragment();
-          n.append(el("span", "vn", pickerName(p).replace(/^[^:]*: /, "")));
-          if (p.featured) n.append(tag("blind", "frozen pick"));
-          if (p.watch) n.append(tag("notblind", "watch, not blind"));
-          if (isBase(p)) n.append(tag("base", "baseline"));
-          return [n, usd(p.dev_per_year), usd(p.dev_random_per_year), usd(p.lockbox_total), usd(p.lockbox_random),
-            isNum(p.lockbox_beats_random_pct) ? Math.round(p.lockbox_beats_random_pct) + "%" : "-", plain(p.lockbox_worst_dd)];
-        });
-        const nb = rs.filter((p) => !isBase(p));
-        const won = nb.filter((p) => isNum(p.lockbox_total) && isNum(p.lockbox_random) && p.lockbox_total > p.lockbox_random).length;
-        const made = nb.filter((p) => isNum(p.lockbox_total) && p.lockbox_total > 0).length;
-        const f = document.createDocumentFragment();
-        const st = el("p", "fstat");
-        add(st, "In the blind 2026 test ", el("b", null, `${won} of ${nb.length}`), " beat random and ",
-          el("b", null, `${made} of ${nb.length}`), " made money. ", pool === "opt" ? "$ per contract-slate." : "$ per $1,000.");
-        add(f, st, clipRows(table(["Picker", "Dev $/yr", "Random dev/yr", "2026 blind", "Random 2026", "Beat % of random", "2026 worst drop"], body, "pk"), 5, "pickers"));
-        return f;
-      },
-    });
-  }
-  return section("pickers", "The picker test", titleWith("The picker test", tag("blind", "2026 = blind")),
-    note("Each picker chooses a slate every evening. Sorted by Dev (the years it was designed on, per year); " +
-      "compare with 2026, the blind test run once, and Random, random slates of the same size."),
-    fold("Details", note("Development years: options mid-2024 to 2025, daily books 2014-2025. Beat % = share of random " +
-      "slates the picker beat in 2026. Phones show fewer columns; turn the phone or use a wider screen for all of them.")),
-    items.length ? tabs("Picker pools", items) : null);
-}
-
+// ---- the full menu (folded): leaderboards per book and the family browser ----
 function vrow(v, cols) {
   const r = Object.fromEntries(cols.map((c, i) => [c, v[i]]));
-  return [versionCell(r.sym, r.family, [r.signal, r.filter, r.strike, r.exit]), usd(r.all), usd(isNum(r.all) && isNum(r.coin_all) ? r.all - r.coin_all : null),
-    usd(r.y2026), usd(r.y2026_ex5), usd(r.l60), plain(r.worst_dd), isNum(r.trades) ? r.trades.toLocaleString("en-US") : "-"];
+  const pv = plainVersion((r.strike ? [r.sym, r.family, r.signal, r.filter, r.strike, r.exit] : [r.sym, r.family, r.signal, r.exit]).join("|"));
+  const n = document.createDocumentFragment();
+  add(n, el("span", "vn", `${symLabel(r.sym)} ${fam(r.family)}`), el("span", "vs", pv.bits.join(" / ")));
+  return [n, usd(r.all), usd(isNum(r.all) && isNum(r.coin_all) ? r.all - r.coin_all : null), usd(r.y2026), usd(r.l60),
+    isNum(r.worst_dd) ? "$" + Math.round(r.worst_dd).toLocaleString("en-US") : "-", isNum(r.trades) ? r.trades.toLocaleString("en-US") : "-"];
 }
-const LB_COLS = ["Version", "Total", "vs coin flip", "2026", "2026 w/o best 5 days", "Last 60 days", "Worst drop", "Trades"];
+const LB_COLS = ["Version", "Total", "vs coin flip", "2026", "Last 60 days", "Worst drop", "Trades"];
 const SHORT = { opt: "0DTE", swing: "Swing", xasset: "Cross-asset", stocks: "Stocks", crypto: "Crypto" };
-const bookLabel = (b) => SHORT[b.key] || b.title;
-
-function leaders(d) {
-  const items = (d.books || []).filter((b) => (b.top || []).length).map((b) => ({
-    label: bookLabel(b),
-    build: () => {
-      const f = document.createDocumentFragment();
-      add(f, el("p", "fstat", `${b.title} (${b.unit}, since ${b.since}): ${b.versions.toLocaleString("en-US")} versions; ` +
-        `${b.made_money.toLocaleString("en-US")} made money in total; median ${usdS(b.median_all)}.`),
-        clipRows(table(LB_COLS, b.top.map((v) => vrow(v, d.vcols)), "lb"), 5, "versions"));
-      return f;
-    },
-  }));
-  return section("leaders", "Leaderboards", titleWith("Leaderboards", tag("notblind", "in-sample")),
-    note("Best versions by total dollars after costs, chosen after the fact from many tries: expect the future to be worse."),
-    fold("Columns", note("Total = since the book's first day. \"vs coin flip\" = total minus the same trades with a random " +
-      "direction (options) or random days in the market (daily books). Phones show Total, 2026 and Worst drop; a wider screen shows all.")),
-    items.length ? tabs("Books", items) : null);
-}
-
-function families(d) {
+function menu(d) {
   const books = d.books || [];
   const all = [];
   const iAll = (d.vcols || []).indexOf("all");
   const bestOf = (f) => (f.top && f.top[0] && isNum(f.top[0][iAll]) ? f.top[0][iAll] : -Infinity);
   for (const b of books) for (const f of b.families || []) all.push({ b, f, text: `${f.key} ${fam(f.key)} ${f.desc || ""} ${f.data || ""}`.toLowerCase() });
   all.sort((x, y) => bestOf(y.f) - bestOf(x.f));
-  const famItem = (b, f, showBook) => {
+  const famItem = (b, f) => {
     const dt = el("details", "fam");
-    const best = isFinite(bestOf(f)) ? bestOf(f) : null;
     const sm = el("summary");
-    add(sm, el("span", "fk", fam(f.key)), showBook ? el("span", "fb", bookLabel(b)) : null,
-      el("span", "fm", `${f.made_money} of ${f.versions} made money, best ${usdS(best)}`));
+    add(sm, el("span", "fk", fam(f.key)), el("span", "fb", SHORT[b.key] || b.title),
+      el("span", "fm", `${f.made_money} of ${f.versions} made money, best ${money(isFinite(bestOf(f)) ? bestOf(f) : null)}`));
     dt.append(sm);
     let filled = false;
-    dt.addEventListener("toggle", () => { // build the body the first time it opens
+    dt.addEventListener("toggle", () => {
       if (!dt.open || filled) return;
       filled = true;
       if (f.desc) dt.append(el("p", "fdesc", f.desc));
-      if (f.data) dt.append(el("p", "fstat", "Data: " + f.data));
-      const st = el("p", "fstat");
-      add(st, "Median version: ", el("b", null, usdS(f.median_all)), " in total, ", el("b", null, usdS(f.median_2026)),
-        " in 2026. Beat their coin flip: ", el("b", null, `${f.beat_coin} of ${f.versions}`),
-        ". Made money in 2026: ", el("b", null, `${f.made_2026} of ${f.versions}`), ".");
+      const st = el("p", "note");
+      add(st, "Median version: ", el("b", null, money(f.median_all)), " in total, ", el("b", null, money(f.median_2026)),
+        " in 2026. Beat their coin flip: ", el("b", null, `${f.beat_coin} of ${f.versions}`), ".");
       dt.append(st, table(LB_COLS, (f.top || []).map((v) => vrow(v, d.vcols)), "lb"));
     });
     return dt;
   };
-  const state = { book: books.length ? books[0].key : "", q: "" };
+  const state = { book: "*", q: "" };
   const search = el("input", "fsearch");
   search.type = "search";
-  search.placeholder = "Search, e.g. vix, gap, rsi";
+  search.placeholder = "Search, e.g. vix, gap, rsi, insider";
   search.setAttribute("aria-label", "Search families");
   const what = el("p", "note");
   const list = el("div", "flist");
-  const FIRST = 8;
+  const FIRST = 10;
   let expanded = false;
   const more = el("button", "showall");
   more.type = "button";
@@ -327,29 +215,22 @@ function families(d) {
     const q = state.q.trim().toLowerCase();
     const inBook = state.book === "*" ? all : all.filter((x) => x.b.key === state.book);
     const hits = q ? inBook.filter((x) => q.split(/\s+/).every((w) => x.text.includes(w))) : inBook;
-    const b = books.find((x) => x.key === state.book);
-    what.textContent = (b ? `${b.title}: ${b.what} (${b.unit}). ` : "All books. ") + (hits.length
-      ? `${hits.length} of ${inBook.length} families` + (q ? ` match "${state.q.trim()}"` : "") + ", best first. Tap one for its top versions."
-      : `No family matches "${state.q.trim()}".`);
-    const shown = q || expanded ? hits : hits.slice(0, FIRST);
-    const items = shown.map((x) => famItem(x.b, x.f, state.book === "*"));
-    exclusive(items);
-    list.replaceChildren(...items);
+    what.textContent = hits.length ? `${hits.length} of ${inBook.length} families` + (q ? ` match "${state.q.trim()}"` : "") + ", best total first."
+      : `No family matches "${state.q.trim()}".`;
+    const shown = q || expanded ? hits.slice(0, 120) : hits.slice(0, FIRST);
+    list.replaceChildren(...shown.map((x) => famItem(x.b, x.f)));
     more.hidden = !!q || hits.length <= FIRST;
-    more.textContent = expanded ? `Show top ${FIRST} only` : `Show all ${hits.length} families`;
+    more.textContent = expanded ? `Show top ${FIRST} only` : `Show more (${Math.min(hits.length, 120)})`;
   }
   search.addEventListener("input", () => { state.q = search.value.slice(0, 60); draw(); });
   const chips = el("div", "tabs");
-  chips.setAttribute("role", "group");
-  chips.setAttribute("aria-label", "Book");
-  const opts = [...books.map((b) => [b.key, `${bookLabel(b)} (${(b.families || []).length})`]), ["*", `All (${all.length})`]];
+  const opts = [["*", `All (${all.length})`], ...books.map((b) => [b.key, `${SHORT[b.key] || b.title} (${(b.families || []).length})`])];
   const btns = opts.map(([k, label]) => {
     const btn = el("button", "tab", label);
     btn.type = "button";
     btn.setAttribute("aria-pressed", String(k === state.book));
     btn.addEventListener("click", () => {
-      state.book = k;
-      expanded = false;
+      state.book = k; expanded = false;
       btns.forEach((x, i) => x.setAttribute("aria-pressed", String(opts[i][0] === k)));
       draw();
     });
@@ -357,40 +238,128 @@ function families(d) {
   });
   chips.append(...btns);
   draw();
-  return section("families", "Families", titleWith("Families", tag("notblind", "in-sample")),
-    note(`${d.n_families} families, ${(d.n_versions || 0).toLocaleString("en-US")} versions: each family is one idea run ` +
-      "over a grid of settings. \"Made money\" = positive total over the whole history."),
-    chips, search, what, list, more);
+  const lb = fold("Leaderboards: best versions of all time, per book", () => {
+    const f = document.createDocumentFragment();
+    f.append(note("Best by total dollars after costs, chosen after the fact from many tries: expect the future to be worse."));
+    for (const b of books.filter((x) => (x.top || []).length)) {
+      f.append(el("h3", null, `${b.title} (${b.unit}, since ${b.since})`), table(LB_COLS, b.top.slice(0, 5).map((v) => vrow(v, d.vcols)), "lb"));
+    }
+    return f;
+  }, "rc inner");
+  const body = add(document.createDocumentFragment(), chips, search, what, list, more, lb);
+  return section("menu", "The full menu", `${d.n_families} families, ${(d.n_versions || 0).toLocaleString("en-US")} versions, every one scored in dollars every night.`,
+    fold("Browse and search the menu", () => body));
 }
 
-function how() {
+// ---- track record: the picking experiments, in plain words ----
+function trackRecord(d) {
+  const pk = d.pickers || {}, S = testSummary(pk), fw = d.forward, sl = d.slate || {};
+  const kids = [];
+  if (S.n) {
+    const big = el("p", "tr-big");
+    add(big, el("b", null, "Not yet. "), `${S.n} picking rules were locked on ${S.frozen_at} using 2011-2025 data, then tested on 2026, months they had never seen: ` +
+      `${S.lost} of ${S.n} lost money and ${S.worse} of ${S.n} did worse than picking at random.`);
+    kids.push(big);
+  }
+  kids.push(add(el("div", "callout"), el("b", null, "Why the paper picks below can look weak"),
+    el("p", null, "They come from those locked rules. They were frozen on older data and do not adapt to today's conditions (the list at the top of this page does). " +
+      "They keep running on paper only so they can be judged fairly on days nobody has seen yet, from Monday Dec 21.")));
+  // forward record
+  const fr = el("div", "fwd");
+  fr.append(el("h3", null, "Forward record (paper, from Dec 21)"));
+  const rows = (fw && fw.pickers) || [];
+  if (!fw || !rows.length) {
+    fr.append(el("p", "wait", "Waiting for the first session. Results appear the morning after each trading day."));
+  } else {
+    fr.append(table(["Picker", "Days", "Total", "Random", "Last 5", "Beat random"], rows.map((r) => [pickerName(r), r.days ?? "-", usd(r.total), usd(r.random),
+      usd(r.last5), isNum(r.beat_random_pct) ? Math.round(r.beat_random_pct) + "% of days" : "-"]), "pk"));
+  }
+  for (const sp of (fw && fw.splits) || []) {
+    if (!sp.days) continue;
+    fr.append(note(`Self-learning $10,000 paper split over ${sp.arms} ${sp.name}: ${money(sp.total)} after ${sp.days} sessions, vs ${money(sp.equal_total)} split evenly ` +
+      `and ${money(sp.random_median_total)} for the typical random split (beats ${isNum(sp.beats_random_pct) ? Math.round(sp.beats_random_pct) : "-"}% of them).`));
+  }
+  kids.push(fr);
+  // tomorrow's paper picks (folded)
+  const np = sl.next_preopen || {};
+  kids.push(fold(`Next session's paper picks from the locked rules (${weekday(sl.session)})`, () => {
+    const f = document.createDocumentFragment();
+    f.append(note(`Chosen from data through ${(sl.data_through || {}).daily || "-"}. Options picks are 1 contract each; daily picks split $1,000 evenly and are held 5 sessions. Not advice.`));
+    for (const p of sl.featured || []) {
+      const box = el("div", "pickbox");
+      add(box, el("p", "pkn", pickerName(p)), el("p", "note", (p.blind ? "Locked before 2026. " : "Chosen after seeing 2026, so its 2026 number flatters it. ") +
+        `2026: ${money(p.lockbox_total)} vs ${money(p.lockbox_random)} for random picks.`));
+      const ol = el("ol", "picks");
+      for (const x of p.picks || []) {
+        const pv = plainVersion(x.id);
+        const li = ol.appendChild(el("li"));
+        add(li, el("span", "vn", `${symLabel(pv.sym)} ${famName(d, pv.family)}`), el("span", "vs", pv.bits.join(" / ")), x.why ? el("span", "vw", x.why) : null);
+      }
+      box.append(ol);
+      f.append(box);
+    }
+    return f;
+  }));
+  // the full test table (folded)
+  kids.push(fold(`All ${(pk.rows || []).length} picking rules tested`, () => {
+    const f = document.createDocumentFragment();
+    f.append(note("Designed on = the years each rule was built on (per year). 2026 = months it had never seen (first round only; later rounds were designed after that test, so their 2026 is not a fair test). Random = random picks of the same size."));
+    for (const pool of ["opt", "daily"]) {
+      const rs = (pk.rows || []).filter((p) => p.pool === pool).sort((a, b) => (b.lockbox_total ?? -1e12) - (a.lockbox_total ?? -1e12));
+      if (!rs.length) continue;
+      f.append(el("h3", null, pool === "opt" ? "Options ($ per slate of contracts)" : "Daily books ($ per $1,000)"));
+      f.append(table(["Rule", "Designed on /yr", "2026", "Random 2026", "Beat random"], rs.map((p) => {
+        const n = document.createDocumentFragment();
+        add(n, el("span", "vn", pickerName(p).replace(/^(v\d )?[^:]*: /, "$1")), isBase(p) ? el("span", "vs", "baseline") : isLater(p) ? el("span", "vs", "later round") : null);
+        return [n, usd(p.dev_per_year), usd(p.lockbox_total), usd(p.lockbox_random), isNum(p.lockbox_beats_random_pct) ? Math.round(p.lockbox_beats_random_pct) + "%" : "-"];
+      }), "pk"));
+    }
+    return f;
+  }));
+  return section("record", "Track record", "Can the board pick tomorrow's winners in advance?", ...kids);
+}
+
+function glossary() {
   const gl = el("dl", "gl");
   const terms = [
-    ["0DTE options", "Signal on a 1-minute close, buy the next minute's open, 1 contract, one trade at a time, no new trades after 15:15. Costs: 1 cent worse on each fill and $0.65 per contract per side."],
-    ["Daily books", "$1,000 per version, signal on a close and buy the next open unless stated. Costs 3-20 basis points per side depending on what is traded."],
-    ["Strike", "ATM = at the money; $2 OTM / $2 ITM = $2 out of / into the money."],
-    ["Options exits", "cross = the family's own exit signal; h30 / h60 = hold 30 / 60 minutes; eod = hold to the close; trail30 / trail50 = sell after the option falls 30 / 50% from its best; tp100 = take profit at double; stop50 = sell at half the entry price."],
-    ["Time filters", "all = every signal; first = first signal of the day; am<11:30 / pm>=13:00 = morning / afternoon only."],
-    ["Daily exits", "hN = hold N sessions; tp5 10d = take +5% or leave after 10 days; tp8 sl8 20d = take +8%, stop -8%, else 20 days; signal = the family's exit signal; state = in while the condition holds; open-close = one session."],
-    ["Coin flip", "The same trades in a random direction (options), or random days in the market with the same costs (daily). Real minus coin flip is the part luck alone would not have made."],
+    ["Paper", "Each version's result on that day's real prices, worked out after the day is over. Nothing sends an order."],
+    ["0DTE options", "Signal on a 1-minute close, buy the next minute's open, 1 contract, one trade at a time. Costs: 1 cent worse on each fill and $0.65 per contract per side."],
+    ["Daily books", "$1,000 per version, signal on a close and buy the next open unless stated. Costs 3-20 basis points per side."],
+    ["Coin flip", "The same trades in a random direction (options), or random days in the market with the same costs (daily). Beating it is the part luck alone would not have made."],
+    ["Market mood", "Known before the open: SPY above or below its 200-day line, and the VIX the night before (under 16 calm, 16-22 normal, over 22 high). Fed, CPI and jobs days are tagged too."],
+    ["Day type", "Known after the close: trend (closed far from the open), chop (closed near it) or mixed."],
     ["Worst drop", "Largest fall from a running peak of the version's total, in dollars."],
   ];
   for (const [t, v] of terms) add(gl, el("dt", null, t), el("dd", null, v));
-  return section("how", "How it is scored", titleWith("How it is scored"), note("Every version is scored on every day with real " +
-    "prices, after the day is over. Nothing here sends an order."), fold(`Glossary (${terms.length} terms)`, gl));
+  return section("how", "How it is scored", null, fold(`Glossary (${terms.length} terms)`, () => gl));
 }
 
+// ---------------------------------------------------------------- page
 function render(d) {
-  $("read").textContent = `${d.n_families} strategy families, ${(d.n_versions || 0).toLocaleString("en-US")} versions, ` +
-    "scored in dollars on real prices every night.";
+  const F = d.fit;
   const age = (Date.now() - new Date(String(d.as_of) + "T23:00:00Z")) / 86400000;
-  $("asof").textContent = `data through ${etDay(d.as_of)}` + (age > 5 ? " (old data)" : "");
-  const secs = [honest(d), slate(d), pickers(d), leaders(d), families(d), how()].filter(Boolean);
+  $("asof").textContent = "data through " + weekday(d.as_of) + (age > 5 ? " (old data)" : "");
+  const chips = $("conds");
+  if (F && F.conditions) {
+    const c = F.conditions;
+    $("verdict").textContent = `What works ${c.spy200} the trend line, with ${VIX_WORD[c.vix] || ""} fear`.replace(/\s+/g, " ");
+    $("sub").textContent = `Ideas ranked by their dollars on past days like this and over the last 60 days. Paper results, not advice.`;
+    const dt = c.daytypes_20 || {};
+    chips.replaceChildren(
+      chip(`SPY ${c.spy200} 200-day line`, c.spy200 === "below" ? "down" : "up", "../#trend"),
+      chip(`Fear ${VIX_WORD[c.vix] || c.vix} (VIX ${c.vix})`, c.vix === ">22" ? "down" : "", "../#fear"),
+      chip(`Last 20 days: ${dt.trend || 0} trend, ${dt.mixed || 0} mixed, ${dt.chop || 0} chop`, "", "../#trend"),
+      chip(c.event_name ? `${c.event_name} day` : "No Fed / CPI / jobs day", c.event_name ? "warn" : "", "../#calendar"));
+  } else {
+    $("verdict").textContent = "Strategy board";
+    $("sub").textContent = `${d.n_families} strategy families, ${(d.n_versions || 0).toLocaleString("en-US")} versions, scored in dollars on real prices every night.`;
+    chips.replaceChildren();
+  }
+  const secs = [F ? fits(d) : null, F ? heat(d) : null, menu(d), trackRecord(d), glossary()].filter(Boolean);
   $("sections").replaceChildren(...secs);
-  $("jump").replaceChildren(...secs.map((s) => { const a = el("a", null, s.dataset.title); a.href = "#" + s.id; return a; }));
 }
 
 fetch("../board.json", { cache: "no-cache" })
   .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
   .then(render)
-  .catch((e) => { console.error(e); $("read").textContent = ""; $("err").hidden = false; });
+  .catch((e) => { console.error(e); $("verdict").textContent = ""; $("err").hidden = false; });
