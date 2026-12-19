@@ -32,6 +32,16 @@ it never touches anything else. All text is set with `textContent` (headlines co
 `markets/index.html` when `app.js` or `style.css` change. Keep it information only: no account details, no positions,
 no live option quotes (see "Live quotes" below).
 
+## Strategies page (`/markets/strategies/`)
+
+Static page (`markets/strategies/index.html`, `app.js`, `strategies.css`, plus `../style.css`) that renders
+`markets/board.json`: the strategy board's families with descriptions, top versions per book and per family (total $,
+vs coin flip, 2026, 2026 without its 5 best days, last 60 days, worst drop, trades), the picker test (development vs the
+blind 2026 test vs random) and tomorrow's experimental paper picks. The same script writes `board.json` (top 5 per family,
+top 10 per book; ~125 KB) and commits it with `data.json`. Paper results only: nothing about any real account, order,
+position or bot ever goes in it (the exporter refuses to write if it finds such words). Bump `?v=` in
+`markets/strategies/index.html` when its `app.js` or `strategies.css` change.
+
 ## Rules the owner set (keep them)
 
 - **The chart must not change when LONG/SHORT is clicked**: same line, same scale, no layout shift. Buying only adds an

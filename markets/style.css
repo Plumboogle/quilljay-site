@@ -24,6 +24,7 @@ a:hover, a:focus-visible { text-decoration: underline; text-underline-offset: 3p
 .top a { color: var(--text); font-family: 'Anton', Impact, sans-serif; font-size: 22px; letter-spacing: .03em; }
 .top a:hover { text-decoration: none; color: var(--up); }
 .top a b { font-weight: 400; }
+.top a.tl, .top a.tl:hover { font-family: inherit; font-size: 13px; letter-spacing: .08em; color: var(--up); }
 .top a:focus-visible { outline: 2px solid var(--up); outline-offset: 2px; }
 .hero { display: flex; flex-direction: column; gap: 6px; padding-block: 6px 2px; }
 .label { color: var(--muted); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
