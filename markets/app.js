@@ -279,6 +279,30 @@ function render(d) {
     $("today").replaceChildren(el("h2", "kick", `Today (${td.session}): what to expect`), ...td.lines.map((x) => el("p", "take", x)), el("p", "cap", [when, rec, past].join(" ")));
   }
 
+  // RESEARCH results (hand-written plain-English summaries; paper $ only)
+  const rs = d.research;
+  const ents = (rs && Array.isArray(rs.entries)) ? rs.entries : [];
+  $("research").hidden = !ents.length;
+  if (ents.length) {
+    const tag = { pass: ["passed", "up"], lead: ["lead", "lead"], no: ["no edge", "no"] };
+    const n = (v) => ents.filter((e) => e.verdict === v).length;
+    const last = ents[0].date || "";
+    const ul = el("ul", "rlist");
+    for (const e of ents) {
+      const [word, cls] = tag[e.verdict] || ["?", "no"];
+      const li = el("li");
+      add(li, add(el("div", "rh"), el("span", "chip rv " + cls, word), el("b", null, e.title)),
+        el("p", "rl", e.line),
+        e.tracking ? el("p", "cap", "Paper-tracked as " + e.tracking + (e.date ? " · tested " + e.date : "")) : el("p", "cap", e.date ? "Tested " + e.date : ""));
+      ul.append(li);
+    }
+    const sum = `${ents.length} tests (latest ${last}): ${n("pass")} passed, ${n("lead")} leads, ${n("no")} no edge`;
+    $("research").replaceChildren();
+    add($("research"), el("h2", "kick", "Research: what we tested"),
+      rs.goal ? el("p", "take", rs.goal) : null, rs.tracking ? el("p", "cap", rs.tracking) : null,
+      fold(sum, () => ul));
+  }
+
   // chapters
   const secs = (g.sector || []).filter((r) => isNum(r.m1)).sort((a, b) => b.m1 - a.m1);
   const sm = ((d.smartmoney && d.smartmoney.blocks) || []).filter((b) => isNum(b.pct));
