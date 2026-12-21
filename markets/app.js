@@ -268,6 +268,17 @@ function render(d) {
   wc.replaceChildren(el("h2", "kick", "What changed"), ul);
   wc.hidden = !ch.length;
 
+  // TODAY forecast (made before the open, locked at 09:30, graded the next morning)
+  const td = d.today;
+  $("today").hidden = !(td && td.lines && td.lines.length);
+  if (td && td.lines) {
+    const fw = td.forward || {}, ck = td.check || {};
+    const when = td.frozen ? `Locked at ${String(td.frozen_at || "").slice(11)} ET, before the open.` : `As of ${String(td.made_et || "").slice(11)} ET; updates until 9:30.`;
+    const rec = fw.sessions ? `Track record (${fw.sessions} days): direction right ${fw.dir_hit_pct}%, range inside the band ${fw.range_in_band_pct}%, day type right ${fw.type_hit_pct}%.` : "Track record starts with this session; each forecast is graded the next morning.";
+    const past = isNum(ck.range_corr) ? `Tested on ${Number(ck.sessions).toLocaleString()} past days: the range call has real skill; day type and direction did no better than guessing.` : "";
+    $("today").replaceChildren(el("h2", "kick", `Today (${td.session}): what to expect`), ...td.lines.map((x) => el("p", "take", x)), el("p", "cap", [when, rec, past].join(" ")));
+  }
+
   // chapters
   const secs = (g.sector || []).filter((r) => isNum(r.m1)).sort((a, b) => b.m1 - a.m1);
   const sm = ((d.smartmoney && d.smartmoney.blocks) || []).filter((b) => isNum(b.pct));
